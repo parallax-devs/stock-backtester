@@ -4,6 +4,7 @@
     #include <string>
     #include <vector>
     #include <iomanip>
+    #include <cmath>
     using namespace std;
     struct Candle {
         string date;
@@ -80,6 +81,69 @@
             return 0;
         }
     };
+    struct Trade{
+        string entryDate, exitDate;
+        double entryPrice, exitPrice;
+        long long shares;
+        double pnl;
+    };
+
+    class Backtester {
+    private:
+        double startingCash;
+        double costRate;
+        double cash;
+        long long shares;
+        string entryDate;
+        double entryPrice;
+        double entryCost;
+        vector<Trade> trades;
+        vector<double> equity;
+        
+        void buy(const string& date, double price){
+            long long qty = static_cast<long long>(floor(cash/(price*(1+costRate))));
+            if (qty <= 0) return;
+            double amount = qty * price;
+            double fee = amount * costRate;
+            cash -= (amount + fee);
+            shares = qty;
+            entryDate = date;
+            entryPrice = price;
+            entryCost = fee+amount;
+        }
+        void sell(const string& date, double price){
+            double amount = shares * price;
+            double fee = amount * costRate;
+            cash += (amount - fee);
+            double pnl = (amount - fee) - entryCost;
+            trades.push_back({entryDate, date, entryPrice, price, shares, pnl});
+            shares = 0;
+        }
+    public:
+        Backtester(double startCash, double cost)
+        : startingCash(startCash), costRate(cost), cash(startCash), shares(0), entryPrice(0), entryCost(0) {}
+        void run(const vector<Candle>& data, Strategy& strategy){
+            strategy.prepare(data);
+            int n = static_cast<int>(data.size());
+            int pending = 0;
+            for(int i=0; i<n; i++){
+                if (pending == 1 && shares == 0){
+                    buy(data[i].date, data[i].open);
+                }else if (pending == -1 && shares > 0){
+                    sell(data[i].date, data[i].open);
+                }
+                equity.push_back(cash + shares * data[i].close);
+                pending = strategy.signal(i);
+            }
+        if (shares > 0){
+            sell(data[n-1].date, data[n-1].close);
+            equity.back() = cash;
+        }
+    }
+    const vector<Trade>& getTrades() const {return trades;}
+    const vector<double>& getEquity() const {return equity;}
+    double getStartingCash() const {return startingCash;}
+};
     int main(){
         vector<Candle> data = loadCSV("data/sample.csv");
         if (data.empty()){
@@ -87,13 +151,13 @@
             return 1;
         }
         SMACrossover sma(2, 4);
-        Strategy& strategy = sma;
-        strategy.prepare(data);
-        for (int i=0; i<static_cast<int>(data.size()); i++){
-            int s = strategy.signal(i);
-            if(s == 1) cout << data[i].date << " BUY at " << data[i].close << "\n";
-            else if (s == -1) cout << data[i].date << " SELL at " << data[i].close << "\n";
+        Backtester bt(100000.0, 0.001);
+        bt.run(data, sma);
+        cout << fixed << setprecision(2);
+        for(const Trade& t : bt.getTrades()){
+            cout << "BUY " << t.entryDate << " at " << t.entryPrice << ", SELL " << t.exitDate << " at " << t.exitPrice
+                 << ", Shares: " << t.shares << ", PnL: " << t.pnl << "\n";
         }
-        return 0;
+        cout << "Starting Cash: " << bt.getStartingCash() << ", Ending Cash: " << bt.getEquity().back() << "\n";
 
     }
