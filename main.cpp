@@ -87,6 +87,13 @@
         long long shares;
         double pnl;
     };
+    class BuyAndHold : public Strategy {
+    public:
+        void prepare(const vector<Candle>&) override{}
+        int signal(int i) const override{
+            return(i==0) ? 1:0;
+        }
+    };
 
     class Backtester {
     private:
@@ -144,20 +151,77 @@
     const vector<double>& getEquity() const {return equity;}
     double getStartingCash() const {return startingCash;}
 };
+struct Results{
+    double totalReturn;
+    int numTrades;
+    double winRate;
+    double maxDrawdown;
+};
+Results analyze(const Backtester & bt){
+    Results r;
+    const vector<double>& eq = bt.getEquity();
+    const vector<Trade>& trades = bt.getTrades();
+    double start = bt.getStartingCash();
+    double finalValue = eq.back();
+    r.totalReturn = (finalValue - start) / start * 100;
+    r.numTrades = static_cast<int>(trades.size());
+    int wins = 0;
+    for (const Trade& t : trades){
+        if(t.pnl > 0) wins ++;
+    }
+    r.winRate = (r.numTrades > 0) ? 100.0 * wins / r.numTrades : 0.0;
+    double peak = start;
+    double maxDD = 0.0;
+    for (double value : eq){
+        if(value > peak) peak = value;
+        double dd = (peak - value) / peak * 100.0;
+        if(dd>maxDD) maxDD = dd;
+    }
+    r.maxDrawdown = maxDD;
+    return r;
+}
+
+void printResults(const string& name, const Results& r){
+    cout << "\n=== " << name << " ===\n";
+    cout << "Total return:  " << r.totalReturn << "%\n";
+    cout << "Trades:        " << r.numTrades << "\n";
+    cout << "Win rate:      " << r.winRate << "%\n";
+    cout << "Max drawdown:  " << r.maxDrawdown << "%\n";
+}
+
     int main(){
         vector<Candle> data = loadCSV("data/sample.csv");
         if (data.empty()){
             cout << "No data loaded.\n";
             return 1;
         }
-        SMACrossover sma(2, 4);
-        Backtester bt(100000.0, 0.001);
-        bt.run(data, sma);
-        cout << fixed << setprecision(2);
-        for(const Trade& t : bt.getTrades()){
-            cout << "BUY " << t.entryDate << " at " << t.entryPrice << ", SELL " << t.exitDate << " at " << t.exitPrice
-                 << ", Shares: " << t.shares << ", PnL: " << t.pnl << "\n";
-        }
-        cout << "Starting Cash: " << bt.getStartingCash() << ", Ending Cash: " << bt.getEquity().back() << "\n";
+            cout << fixed << setprecision(2);
 
+    SMACrossover sma(2, 4);
+    Backtester smaTest(100000.0, 0.001);
+    smaTest.run(data, sma);
+
+    BuyAndHold hold;
+    Backtester holdTest(100000.0, 0.001);
+    holdTest.run(data, hold);
+
+    for (const Trade& t : smaTest.getTrades()) {
+        cout << "BUY  " << t.entryDate << " at " << t.entryPrice
+             << "  ->  SELL " << t.exitDate << " at " << t.exitPrice
+             << "  | " << t.shares << " shares, P&L = " << t.pnl << "\n";
     }
+
+    Results smaResults = analyze(smaTest);
+    Results holdResults = analyze(holdTest);
+    printResults("SMA Crossover (2, 4)", smaResults);
+    printResults("Buy and Hold", holdResults);
+
+    double diff = smaResults.totalReturn - holdResults.totalReturn;
+    cout << "\nStrategy vs buy and hold: " << (diff >= 0 ? "+" : "") << diff << "%\n";
+    if (diff > 0) {
+        cout << "The strategy BEAT buy and hold.\n";
+    } else {
+        cout << "The strategy did NOT beat buy and hold.\n";
+    }
+    return 0;
+}
