@@ -189,15 +189,20 @@ void printResults(const string& name, const Results& r){
     cout << "Max drawdown:  " << r.maxDrawdown << "%\n";
 }
 
-    int main(){
-        vector<Candle> data = loadCSV("data/sample.csv");
-        if (data.empty()){
-            cout << "No data loaded.\n";
-            return 1;
-        }
-            cout << fixed << setprecision(2);
+    int main(int argc, char* argv[]){
+        string filename = (argc > 1) ? argv[1] : "data/sample.csv";
+        int fastW = (argc > 2) ? stoi(argv[2]) : 10;
+        int slowW = (argc > 3) ? stoi(argv[3]) : 50;
 
-    SMACrossover sma(2, 4);
+        vector<Candle> data = loadCSV(filename);
+        if (data.empty()){
+            if(data.empty()){
+                cout << "No data loaded.\n";
+                return 1;
+            }
+        cout << "Loaded " << data.size() << "days from " << filename << " (" << data[0].date << "to" << data.back().date << ")\n";  
+        }
+    SMACrossover sma(fastW, slowW);
     Backtester smaTest(100000.0, 0.001);
     smaTest.run(data, sma);
 
@@ -213,7 +218,7 @@ void printResults(const string& name, const Results& r){
 
     Results smaResults = analyze(smaTest);
     Results holdResults = analyze(holdTest);
-    printResults("SMA Crossover (2, 4)", smaResults);
+    printResults("SMA Crossover (" + to_string(fastW) + ", " + to_string(slowW) + ")", smaResults);
     printResults("Buy and Hold", holdResults);
 
     double diff = smaResults.totalReturn - holdResults.totalReturn;
