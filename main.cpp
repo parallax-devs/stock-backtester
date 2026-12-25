@@ -5,6 +5,7 @@
     #include <vector>
     #include <iomanip>
     #include <cmath>
+    #include <filesystem>
     using namespace std;
     struct Candle {
         string date;
@@ -156,6 +157,7 @@ struct Results{
     int numTrades;
     double winRate;
     double maxDrawdown;
+    vector <double> equity;
 };
 Results analyze(const Backtester & bt){
     Results r;
@@ -178,6 +180,7 @@ Results analyze(const Backtester & bt){
         if(dd>maxDD) maxDD = dd;
     }
     r.maxDrawdown = maxDD;
+    r.equity = eq;
     return r;
 }
 
@@ -187,6 +190,32 @@ void printResults(const string& name, const Results& r){
     cout << "Trades:        " << r.numTrades << "\n";
     cout << "Win rate:      " << r.winRate << "%\n";
     cout << "Max drawdown:  " << r.maxDrawdown << "%\n";
+}
+
+void exportEquity( const string& filename, const vector<Candle>& data, const vector<string>& names, const vector<Results>& results){
+    ofstream out(filename);
+    if(!out.is_open()){
+        cerr << "Error: could not write " << filename << "\n";
+        return;
+    }
+    out << fixed << setprecision(2);
+    out << "Date";
+    for(int i = 0; i < static_cast<int>(data.size()); i++){
+        out << data[i].date;
+        for(const Results& r : results){
+            out << data[i].date;
+        }
+    out << "\n"
+    }
+    cout << "\nSaved equity curves to " << filename << "\n";
+}
+
+string stockName(const string& path){
+    size_t slash = path.find_last_of("/\\");
+    size_t start = (slash == string:npos) ? 0 : slash + 1;
+    size_t dot = path.find_last_of(".");
+    if (dot == string::npos || dot < start) dot = path.size();
+    return path.substr(start, dot - start);
 }
 
     int main(int argc, char* argv[]){
@@ -218,7 +247,7 @@ void printResults(const string& name, const Results& r){
 
     Results smaResults = analyze(smaTest);
     Results holdResults = analyze(holdTest);
-    printResults("SMA Crossover (" + to_string(fastW) + ", " + to_string(slowW) + ")", smaResults);
+    printResults("SMA Crossover (" + to_string(fastW) + ", " + to_string(slowW) + ")python scripts/download_data.py RELIANCE.NS", smaResults);
     printResults("Buy and Hold", holdResults);
 
     double diff = smaResults.totalReturn - holdResults.totalReturn;
@@ -228,5 +257,8 @@ void printResults(const string& name, const Results& r){
     } else {
         cout << "The strategy did NOT beat buy and hold.\n";
     }
+    filesystem::create_directories("results");
+    string_outfile = "results/" + stockName(filename) + "_equity.csv";
+    exportEquity(outFile, data, {"SMA", "RSI", "BuyAndHold"}, {smaResults, rsiResults, holdResults});
     return 0;
 }
